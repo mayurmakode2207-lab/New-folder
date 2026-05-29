@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HealthFinder — Discover Medical Services Nearby</title>
+  
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  
+  <!-- Premium CSS style -->
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+  <!-- ---------------------------------------------------------------------------
+       Header Control Bar
+       --------------------------------------------------------------------------- -->
+  <header class="glass">
+    <div class="brand">
+      <div class="brand-logo">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="12" y1="8" x2="12" y2="16"/>
+          <line x1="8" y1="12" x2="16" y2="12"/>
+        </svg>
+      </div>
+      <h1 class="brand-title">HealthFinder</h1>
+    </div>
+    
+    <div class="header-controls">
+      <!-- City Dropdown -->
+      <select id="city-select" class="city-selector">
+        {% for city_name, coords in cities.items() %}
+          <option value="{{ city_name }}" data-lat="{{ coords.lat }}" data-lng="{{ coords.lng }}" data-zoom="{{ coords.zoom }}">
+            📍 {{ city_name }}
+          </option>
+        {% endfor %}
+      </select>
+
+      <!-- Theme Switcher -->
+      <button id="theme-toggle" class="btn-icon" aria-label="Toggle Theme">
+        <svg id="theme-sun-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" style="display:none;">
+          <circle cx="12" cy="12" r="5"/>
+          <line x1="12" y1="1" x2="12" y2="3"/>
+          <line x1="12" y1="21" x2="12" y2="23"/>
+          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+          <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+          <line x1="1" y1="12" x2="3" y2="12"/>
+          <line x1="21" y1="12" x2="23" y2="12"/>
+          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+        </svg>
+        <svg id="theme-moon-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ---------------------------------------------------------------------------
+       Main Grid Workspace
+       --------------------------------------------------------------------------- -->
+  <main>
+    <!-- Left Sidebar: Controls & Facilities Directory -->
+    <div class="sidebar">
+      
+      <!-- Critical SOS / Emergency Alert Box (Hidden by default, triggered by symptom analyser or SOS text) -->
+      <div id="sos-ticker" class="sos-ticker" style="display: none;">
+        <div class="sos-icon">⚡</div>
+        <div class="sos-content">
+          <h4>EMERGENCY WARNING</h4>
+          <p id="sos-ticker-message">Critical keywords detected. Please call local emergency response services immediately.</p>
+        </div>
+      </div>
+
+      <!-- Quick Search & Symptom Trigger -->
+      <div class="search-box">
+        <input type="text" id="main-search" placeholder="Search clinics, hospitals, services..." />
+        <span class="search-icon">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+        </span>
+      </div>
+
+      <!-- AI Triage Trigger -->
+      <button class="symptom-assist-trigger" onclick="openModal('symptom-modal')">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5">
+          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+          <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
+          <line x1="12" y1="22.08" x2="12" y2="12"/>
+        </svg>
+        Smart Symptom Triage Engine
+      </button>
+
+      <!-- Advanced Filter Group -->
+      <div class="filters-container">
+        <div class="filters-header">Refine Medical Listings</div>
+        
+        <!-- Max distance and Min rating sliders -->
+        <div class="filter-sliders">
+          <div class="slider-group">
+            <label for="distance-range">Dist: <span id="distance-val">25</span> km</label>
+            <input type="range" id="distance-range" min="2" max="25" value="25" step="1" />
+          </div>
+          <div class="slider-group">
+            <label for="rating-range">Min Rating: <span id="rating-val">0.0</span>★</label>
+            <input type="range" id="rating-range" min="0" max="5" value="0" step="0.5" />
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0.4rem;">
+          <!-- Open Now Checkbox -->
+          <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.8rem; font-weight:600; cursor:pointer;">
+            <input type="checkbox" id="open-now-check" style="width:14px; height:14px; accent-color:var(--primary);" /> Open Now
+          </label>
+          
+          <!-- Clear Filters -->
+          <button id="clear-filters" style="background:none; border:none; color:var(--primary); font-size:0.75rem; font-weight:700; cursor:pointer;">Clear all</button>
+        </div>
+      </div>
+
+      <!-- Specialty Category Horizontal Slider -->
+      <div class="categories-slider" id="categories-slider-container">
+        <!-- Rendered dynamically in app.js -->
+      </div>
+
+      <!-- Facilities list segment -->
+      <div class="results-header">
+        <h3 style="font-size:1.15rem;">Nearby Providers</h3>
+        <span id="results-count" class="results-count">Loading...</span>
+      </div>
+
+      <div class="results-list" id="listings-list">
+        <!-- Medical Cards injected dynamically -->
+      </div>
+    </div>
+
+    <!-- Right Workspace: Full Screen Map & Booking Panel -->
+    <div class="map-section">
+      <div id="map-canvas"></div>
+      
+      <!-- Float Appointments hub launcher -->
+      <button class="my-bookings-trigger" onclick="openModal('my-bookings-modal')">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+          <line x1="16" y1="13" x2="8" y2="13"/>
+          <line x1="16" y1="17" x2="8" y2="17"/>
+          <polyline points="10 9 9 9 8 9"/>
+        </svg>
+        My Booked Appointments
+        <span id="bookings-count" class="bookings-badge">0</span>
+      </button>
+    </div>
+  </main>
+
+  <!-- ---------------------------------------------------------------------------
+       AI Symptom Analyzer Modal Drawer
+       --------------------------------------------------------------------------- -->
+  <div id="symptom-modal" class="modal-overlay" onclick="handleOutsideClick(event, 'symptom-modal')">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3 class="modal-title">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="var(--primary)" stroke-width="2.5">
+            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+          </svg>
+          Symptom Triage Engine
+        </h3>
+        <button class="modal-close" onclick="closeModal('symptom-modal')">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="symptom-analysis-prompt">
+          Tell us how you are feeling in plain words. For example: <em>"My child has a high fever and red spots"</em> or <em>"I sprained my ankle while running"</em>.
+        </div>
+        <div class="form-group">
+          <label for="symptom-text">Describe Symptoms</label>
+          <textarea id="symptom-text" rows="4" placeholder="Enter keywords or phrases describing physical discomfort..."></textarea>
+        </div>
+
+        <!-- Analyzer Result Panel -->
+        <div id="symptom-result" class="symptom-output-panel">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModal('symptom-modal')">Cancel</button>
+        <button id="symptom-analyze-btn" class="btn btn-primary" onclick="performSymptomAnalysis()">Analyze Symptoms</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ---------------------------------------------------------------------------
+       Appointment Booking Form Modal
+       --------------------------------------------------------------------------- -->
+  <div id="booking-modal" class="modal-overlay" onclick="handleOutsideClick(event, 'booking-modal')">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3 class="modal-title">Book Doctor Appointment</h3>
+        <button class="modal-close" onclick="closeModal('booking-modal')">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <!-- Target Info card -->
+        <div style="background:var(--bg-base); padding:0.75rem 1rem; border-radius:0.75rem; border:1px solid var(--border-color); margin-bottom:1rem;">
+          <h4 id="booking-doc-name" style="font-size:0.95rem;">-</h4>
+          <p id="booking-doc-desc" style="font-size:0.8rem; color:var(--text-muted);">-</p>
+          <div style="display:flex; justify-content:space-between; margin-top:0.4rem; font-size:0.75rem; font-weight:700;">
+            <span style="color:var(--primary);">OPD Fee: <span id="booking-doc-fee">-</span></span>
+            <span style="color:var(--success);">Hours: <span id="booking-doc-hours">-</span></span>
+          </div>
+        </div>
+
+        <form id="appointment-form" onsubmit="event.preventDefault();">
+          <div class="form-group">
+            <label for="patient_name">Patient Full Name</label>
+            <input type="text" id="patient_name" placeholder="John Doe" required />
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="patient_age">Age</label>
+              <input type="number" id="patient_age" min="1" max="120" value="30" required />
+            </div>
+            <div class="form-group">
+              <label for="patient_gender">Gender</label>
+              <select id="patient_gender">
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="booking_date">Appointment Date</label>
+            <input type="date" id="booking_date" required />
+          </div>
+
+          <div class="form-group">
+            <label>Available Slots</label>
+            <div class="slots-grid" id="booking-slots-grid">
+              <!-- Rendered in real-time -->
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="booking_reason">Reason for Visit</label>
+            <textarea id="booking_reason" rows="2" placeholder="Brief checkup details..."></textarea>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModal('booking-modal')">Cancel</button>
+        <button id="submit-booking-btn" class="btn btn-primary">Confirm Slot</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ---------------------------------------------------------------------------
+       Blood Bank Inventory Stock Checker Modal
+       --------------------------------------------------------------------------- -->
+  <div id="blood-stock-modal" class="modal-overlay" onclick="handleOutsideClick(event, 'blood-stock-modal')">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3 class="modal-title">🩸 Blood Stock Inventory</h3>
+        <button class="modal-close" onclick="closeModal('blood-stock-modal')">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div style="margin-bottom:1.25rem;">
+          <h4 id="blood-bank-name" style="font-size:1.05rem; margin-bottom:0.15rem;">-</h4>
+          <p id="blood-bank-address" style="font-size:0.8rem; color:var(--text-muted);">-</p>
+        </div>
+        
+        <div class="blood-stocks-grid" id="blood-stocks-container">
+          <!-- Populated dynamically -->
+        </div>
+
+        <div style="margin-top:1.5rem; background:var(--warning-bg); border:1px solid var(--warning); padding:0.75rem; border-radius:0.5rem; font-size:0.75rem; color:var(--text-main); line-height:1.4;">
+          <strong>Inventory Warning:</strong> Groups highlighted in deep red represent **CRITICAL SHORTAGE** (under 10 units). If you are a match, please consider visiting this center immediately to donate.
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-primary" onclick="closeModal('blood-stock-modal')">Close Inventory</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ---------------------------------------------------------------------------
+       Digital Appointment Ticket Receipt Modal
+       --------------------------------------------------------------------------- -->
+  <div id="ticket-modal" class="modal-overlay" onclick="handleOutsideClick(event, 'ticket-modal')">
+    <div class="modal-container" style="max-width:420px; background:transparent; border:none; box-shadow:none;">
+      <div class="modal-header" style="background:var(--modal-bg); border-radius:1rem 1rem 0 0; border:1px solid var(--border-color); border-bottom:none;">
+        <h3 class="modal-title">🩺 Booking Success</h3>
+        <button class="modal-close" onclick="closeModal('ticket-modal')">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body" style="background:transparent; padding:0; overflow:visible;">
+        <div id="digital-ticket-wrapper" class="digital-ticket-container">
+          <!-- Rendered dynamically -->
+        </div>
+      </div>
+      <div class="modal-footer" style="background:var(--modal-bg); border-radius:0 0 1rem 1rem; border:1px solid var(--border-color); border-top:none;">
+        <button class="btn btn-primary" style="width:100%" onclick="closeModal('ticket-modal')">Done, Clear Screen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ---------------------------------------------------------------------------
+       My Appointments Dashboard Modal
+       --------------------------------------------------------------------------- -->
+  <div id="my-bookings-modal" class="modal-overlay" onclick="handleOutsideClick(event, 'my-bookings-modal')">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3 class="modal-title">📝 My Booked Appointments</h3>
+        <button class="modal-close" onclick="closeModal('my-bookings-modal')">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="bookings-list-container" id="my-bookings-list">
+          <!-- Injected dynamically in booking.js -->
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-primary" onclick="closeModal('my-bookings-modal')">Close Dashboard</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ---------------------------------------------------------------------------
+       Scripts Modules
+       --------------------------------------------------------------------------- -->
+  <!-- Leaflet Map JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- HealthFinder ES6 modules wrapper -->
+  <script src="/static/js/map.js"></script>
+  <script src="/static/js/booking.js"></script>
+  <script src="/static/js/app.js"></script>
+
+  <script>
+    // General Modal helper bindings in window scope
+    function openModal(id) {
+      document.getElementById(id).classList.add('active');
+    }
+    function closeModal(id) {
+      document.getElementById(id).classList.remove('active');
+    }
+    function handleOutsideClick(event, id) {
+      if (event.target.id === id) {
+        closeModal(id);
+      }
+    }
+  </script>
+
+</body>
+</html>
